@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mnemosyne — AI Chatbot with Memory</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Syne', sans-serif;
+      background: #0f0f0f;
+      color: #f0ede8;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .chat-wrap {
+      width: 100%;
+      max-width: 720px;
+      height: 90vh;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid #2a2a2a;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #161616;
+    }
+
+    header {
+      padding: 16px 22px;
+      background: #1a1a1a;
+      border-bottom: 1px solid #2a2a2a;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #1D9E75; flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .status-dot.busy { background: #EF9F27; animation: pulse 1s infinite; }
+
+    @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.3} }
+
+    .title { font-size: 16px; font-weight: 600; }
+    .subtitle { font-size: 11px; font-family: 'DM Mono', monospace; color: #888; margin-top: 1px; }
+
+    .turns-badge {
+      margin-left: auto;
+      font-size: 11px;
+      font-family: 'DM Mono', monospace;
+      background: #0f2e20;
+      color: #1D9E75;
+      padding: 4px 12px;
+      border-radius: 20px;
+    }
+
+    .mem-bar {
+      padding: 7px 22px;
+      background: #111;
+      border-bottom: 1px solid #222;
+      font-size: 11px;
+      font-family: 'DM Mono', monospace;
+      color: #555;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mem-bar .label { color: #1D9E75; margin-right: 6px; }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-behavior: smooth;
+    }
+
+    .messages::-webkit-scrollbar { width: 4px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+    .messages::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+    .msg { display: flex; gap: 10px; animation: fadeUp 0.2s ease; }
+    .msg.user { flex-direction: row-reverse; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:none} }
+
+    .avatar {
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 600; font-family: 'DM Mono', monospace;
+    }
+    .avatar.ai   { background: #0f2e20; color: #1D9E75; }
+    .avatar.user { background: #0c1d30; color: #378ADD; }
+
+    .bubble {
+      max-width: 70%;
+      padding: 10px 15px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+    .msg.ai   .bubble { background: #222; color: #e8e4de; border: 1px solid #2f2f2f; }
+    .msg.user .bubble { background: #0c1d30; color: #85B7EB; border: 1px solid #1a3554; }
+
+    .typing span {
+      display: inline-block;
+      width: 5px; height: 5px; border-radius: 50%;
+      background: #555;
+      animation: blink 1.2s infinite;
+      margin-right: 3px;
+    }
+    .typing span:nth-child(2) { animation-delay: 0.2s; }
+    .typing span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes blink { 0%,80%,100%{opacity:0.15} 40%{opacity:1} }
+
+    footer {
+      padding: 14px 16px;
+      background: #1a1a1a;
+      border-top: 1px solid #2a2a2a;
+      display: flex;
+      gap: 10px;
+    }
+
+    footer input {
+      flex: 1;
+      background: #0f0f0f;
+      border: 1px solid #2f2f2f;
+      border-radius: 10px;
+      padding: 10px 15px;
+      font-size: 14px;
+      font-family: 'Syne', sans-serif;
+      color: #f0ede8;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    footer input::placeholder { color: #444; }
+    footer input:focus { border-color: #444; }
+    footer input:disabled { opacity: 0.5; }
+
+    .btn-send {
+      width: 40px; height: 40px;
+      background: #0f2e20;
+      border: 1px solid #1D9E75;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: opacity 0.15s, transform 0.1s;
+      flex-shrink: 0;
+    }
+    .btn-send svg { width: 15px; height: 15px; fill: #1D9E75; }
+    .btn-send:hover { opacity: 0.8; }
+    .btn-send:active { transform: scale(0.95); }
+    .btn-send:disabled { opacity: 0.3; cursor: default; }
+
+    .btn-clear {
+      font-size: 11px;
+      font-family: 'DM Mono', monospace;
+      color: #555;
+      background: none;
+      border: 1px solid #2a2a2a;
+      border-radius: 10px;
+      padding: 0 14px;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .btn-clear:hover { color: #e24b4a; border-color: #e24b4a; }
+  </style>
+</head>
+<body>
+<div class="chat-wrap">
+  <header>
+    <div class="status-dot" id="dot"></div>
+    <div>
+      <div class="title">Mnemosyne</div>
+      <div class="subtitle" id="sub">ready · memory active</div>
+    </div>
+    <div class="turns-badge" id="badge">0 turns</div>
+  </header>
+
+  <div class="mem-bar">
+    <span class="label">MEM</span>
+    <span id="memText">no context yet — start chatting</span>
+  </div>
+
+  <div class="messages" id="msgs">
+    <div class="msg ai">
+      <div class="avatar ai">AI</div>
+      <div class="bubble">Hey! I'm Mnemosyne. I remember everything across our chat — stored in a real SQLite database. Tell me your name and come back to test my memory!</div>
+    </div>
+  </div>
+
+  <footer>
+    <input id="inp" type="text" placeholder="Type a message and press Enter…" />
+    <button class="btn-clear" id="btnClear">clear memory</button>
+    <button class="btn-send" id="btnSend" title="Send">
+      <svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
+    </button>
+  </footer>
+</div>
+
+<script>
+  const SESSION = "session_" + Math.random().toString(36).slice(2, 10);
+  const API = "http://127.0.0.1:5000";
+  let turns = 0;
+
+  const msgs   = document.getElementById("msgs");
+  const inp    = document.getElementById("inp");
+  const btnSend  = document.getElementById("btnSend");
+  const btnClear = document.getElementById("btnClear");
+  const dot    = document.getElementById("dot");
+  const sub    = document.getElementById("sub");
+  const badge  = document.getElementById("badge");
+  const memTxt = document.getElementById("memText");
+
+  function addMsg(role, text) {
+    const wrap = document.createElement("div");
+    wrap.className = `msg ${role}`;
+    const av = document.createElement("div");
+    av.className = `avatar ${role}`;
+    av.textContent = role === "ai" ? "AI" : "ME";
+    const bub = document.createElement("div");
+    bub.className = "bubble";
+    bub.textContent = text;
+    wrap.append(av, bub);
+    msgs.appendChild(wrap);
+    msgs.scrollTop = msgs.scrollHeight;
+    return bub;
+  }
+
+  function addTyping() {
+    const wrap = document.createElement("div");
+    wrap.id = "typing"; wrap.className = "msg ai";
+    const av = document.createElement("div");
+    av.className = "avatar ai"; av.textContent = "AI";
+    const bub = document.createElement("div");
+    bub.className = "bubble typing";
+    bub.innerHTML = "<span></span><span></span><span></span>";
+    wrap.append(av, bub);
+    msgs.appendChild(wrap);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function setLoading(v) {
+    inp.disabled = btnSend.disabled = v;
+    dot.classList.toggle("busy", v);
+    sub.textContent = v ? "thinking…" : `ready · ${turns} turns stored`;
+  }
+
+  async function send() {
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = "";
+    addMsg("user", text);
+    setLoading(true);
+    addTyping();
+
+    try {
+      const res = await fetch(`${API}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, session_id: SESSION })
+      });
+      const data = await res.json();
+      document.getElementById("typing")?.remove();
+
+      if (data.error) throw new Error(data.error);
+
+      turns = data.turns;
+      badge.textContent = `${turns} turn${turns !== 1 ? "s" : ""}`;
+      memTxt.textContent = text.slice(0, 90) + (text.length > 90 ? "…" : "");
+      addMsg("ai", data.reply);
+    } catch (e) {
+      document.getElementById("typing")?.remove();
+      addMsg("ai", `Error: ${e.message}`);
+    }
+
+    setLoading(false);
+    inp.focus();
+  }
+
+  async function clear() {
+    await fetch(`${API}/clear`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: SESSION })
+    });
+    turns = 0;
+    badge.textContent = "0 turns";
+    memTxt.textContent = "memory cleared";
+    msgs.innerHTML = "";
+    addMsg("ai", "Memory wiped from the database. Fresh start — what's your name?");
+  }
+
+  btnSend.addEventListener("click", send);
+  btnClear.addEventListener("click", clear);
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+</script>
+</body>
+</html>
