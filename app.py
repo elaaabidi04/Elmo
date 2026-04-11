@@ -11,7 +11,7 @@ app = Flask(__name__)
 CORS(app)
 
 # --- CONFIG ---
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "AIzaSyAdmV8pSVzI_EClNItdDlcLzzS6ndrxbOg")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "select-your-api")
 print(f"DEBUG: Using API Key starting with: {GEMINI_API_KEY[:8]}...")
 
 # ✅ NEW SDK only — no genai.configure() or genai.GenerativeModel()
