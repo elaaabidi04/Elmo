@@ -1,29 +1,20 @@
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
-from google import genai
-from google.genai import types
+import requests
 import sqlite3
 import os
 from datetime import datetime, UTC
-import time
 
 app = Flask(__name__)
 CORS(app)
 
 # --- CONFIG ---
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "select-your-api")
-print(f"DEBUG: Using API Key starting with: {GEMINI_API_KEY[:8]}...")
-
-# ✅ NEW SDK only — no genai.configure() or genai.GenerativeModel()
-try:
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    print("DEBUG: Gemini client initialized successfully.")
-except Exception as e:
-    print(f"CRITICAL ERROR: Failed to initialize Gemini client: {e}")
-    client = None
-
-MODEL = "gemini-2.0-flash"#gemini-1.5-flash-8b
+NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "select_your_api")
+INVOKE_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+MODEL = "meta/llama-4-maverick-17b-128e-instruct"
 DB_PATH = "chat_memory.db"
+
+print(f"DEBUG: Using NVIDIA API Key starting with: {NVIDIA_API_KEY[:10]}...")
 
 # --- DATABASE SETUP ---
 def init_db():
@@ -50,8 +41,9 @@ def get_history(session_id: str) -> list:
     )
     rows = cur.fetchall()
     con.close()
+    # DB stores "model" but the API expects "assistant"
     return [
-        types.Content(role=role, parts=[types.Part(text=content)])
+        {"role": "assistant" if role == "model" else role, "content": content}
         for role, content in rows
     ]
 
@@ -75,13 +67,10 @@ def clear_session(session_id: str):
 # --- ROUTES ---
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return send_file("index.html")
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    if client is None:
-        return jsonify({"error": "Gemini client not initialized."}), 500
-
     data = request.get_json()
     user_msg   = data.get("message", "").strip()
     session_id = data.get("session_id", "default")
@@ -91,29 +80,38 @@ def chat():
 
     history = get_history(session_id)
     save_message(session_id, "user", user_msg)
+    history.append({"role": "user", "content": user_msg})
 
-    history.append(types.Content(role="user", parts=[types.Part(text=user_msg)]))
+    headers = {
+        "Authorization": f"Bearer {NVIDIA_API_KEY}",
+        "Accept": "application/json"
+    }
+    payload = {
+        "model": MODEL,
+        "messages": history,
+        "max_tokens": 512,
+        "temperature": 1.00,
+        "top_p": 1.00,
+        "frequency_penalty": 0.00,
+        "presence_penalty": 0.00,
+        "stream": False
+    }
 
-    # Retry up to 3 times on 429
-    last_error = None
-    for attempt in range(3):
-        try:
-            response = client.models.generate_content(model=MODEL, contents=history)
-            reply = response.text
-            break
-        except Exception as e:
-            last_error = e
-            if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
-                wait = 30 * (attempt + 1)  # 30s, 60s, 90s
-                print(f"Rate limited. Waiting {wait}s before retry {attempt+1}/3...")
-                time.sleep(wait)
-            else:
-                return jsonify({"error": str(e)}), 500
-    else:
-        return jsonify({"error": f"Rate limit exceeded after retries. Try again later. ({last_error})"}), 429
+    try:
+        resp = requests.post(INVOKE_URL, headers=headers, json=payload, timeout=30)
+        resp.raise_for_status()
+        reply = resp.json()["choices"][0]["message"]["content"]
+    except requests.exceptions.HTTPError as e:
+        status = e.response.status_code if e.response is not None else 500
+        detail = e.response.text if e.response is not None else str(e)
+        print(f"NVIDIA API error {status}: {detail}")
+        return jsonify({"error": f"API error {status}: {detail}"}), status
+    except Exception as e:
+        print(f"Request failed: {e}")
+        return jsonify({"error": str(e)}), 500
 
     save_message(session_id, "model", reply)
-    turn_count = sum(1 for msg in get_history(session_id) if msg.role == "user")
+    turn_count = sum(1 for msg in get_history(session_id) if msg["role"] == "user")
     return jsonify({"reply": reply, "turns": turn_count})
 
 @app.route("/clear", methods=["POST"])
@@ -127,7 +125,7 @@ def history():
     session_id = request.args.get("session_id", "default")
     msgs = get_history(session_id)
     return jsonify({
-        "messages": [{"role": m.role, "content": m.parts[0].text} for m in msgs],
+        "messages": [{"role": m["role"], "content": m["content"]} for m in msgs],
         "count": len(msgs)
     })
 
