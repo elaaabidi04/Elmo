@@ -1,45 +1,45 @@
-# 🤖 Gemini Chatbot
+# ELMO — AI Chatbot with Memory
 
-> A persistent, session-aware AI chatbot powered by Google Gemini  
-> Built with **Flask** · **SQLite** · **Google GenAI SDK**
+> A persistent, session-aware AI chatbot powered by Meta Llama 4 via NVIDIA NIM  
+> Built with **Flask** · **SQLite** · **NVIDIA Inference API**
 
 ---
 
-## 📌 Overview
+## Overview
 
-A full-stack AI chatbot web application that lets users have multi-turn conversations with Google's Gemini language model. Conversation history is retained across requests using SQLite, and a clean REST API can be consumed by any frontend.
+A full-stack AI chatbot web application that lets users have multi-turn conversations with Meta's Llama 4 Maverick model. Conversation history is stored in SQLite and sent with every request so the model always has full context. A clean REST API is served by Flask and consumed by the included browser frontend (ELMO UI).
 
 | Detail | Value |
 |--------|-------|
 | Framework | Flask (Python) |
-| AI Model | `gemini-2.0-flash` via Google GenAI SDK |
+| AI Model | `meta/llama-4-maverick-17b-128e-instruct` via NVIDIA NIM |
 | Database | SQLite (`chat_memory.db`) |
 | Cross-Origin | Flask-CORS enabled |
 | Port | `5000` (localhost) |
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 chatbot/
-├── app.py              # Main Flask application
-├── chat_memory.db      # SQLite database (auto-created)
-└── templates/
-    └── index.html      # Frontend chat UI
+├── app.py              # Flask application + API routes
+├── index.html          # Frontend chat UI (ELMO)
+├── chat_memory.db      # SQLite database (auto-created on first run)
+└── requirements.txt    # Python dependencies
 ```
 
 ---
 
-## ⚙️ Prerequisites
+## Prerequisites
 
 - Python 3.8+
-- A valid Gemini API key → [aistudio.google.com](https://aistudio.google.com)
+- A valid NVIDIA API key → [build.nvidia.com](https://build.nvidia.com)
 - `pip` package manager
 
 ---
 
-## 🚀 Installation & Setup
+## Installation & Setup
 
 ### 1. Clone the repository
 
@@ -51,27 +51,27 @@ cd chatbot
 ### 2. Install dependencies
 
 ```bash
-pip install flask flask-cors google-genai
+pip install flask flask-cors requests
 ```
 
-### 3. Set your Gemini API key
+### 3. Set your NVIDIA API key
 
 **Windows CMD:**
 ```cmd
-set GEMINI_API_KEY=your_api_key_here
+set NVIDIA_API_KEY=nvapi-your_key_here
 ```
 
 **PowerShell:**
 ```powershell
-$env:GEMINI_API_KEY="your_api_key_here"
+$env:NVIDIA_API_KEY="nvapi-your_key_here"
 ```
 
 **macOS / Linux:**
 ```bash
-export GEMINI_API_KEY=your_api_key_here
+export NVIDIA_API_KEY=nvapi-your_key_here
 ```
 
-> ⚠️ Never hardcode your API key in source files. Always use environment variables.
+> Never hardcode your API key in source files. Always use environment variables.
 
 ### 4. Run the app
 
@@ -83,10 +83,10 @@ Visit: [http://127.0.0.1:5000](http://127.0.0.1:5000)
 
 ---
 
-## 🔌 API Reference
+## API Reference
 
 ### `POST /chat`
-Send a message and receive an AI reply.
+Send a message and receive an AI reply. Full session history is included automatically.
 
 **Request:**
 ```json
@@ -103,6 +103,7 @@ Send a message and receive an AI reply.
 ### `POST /clear`
 Clear the conversation history for a session.
 
+**Request:**
 ```json
 { "session_id": "user123" }
 ```
@@ -116,13 +117,14 @@ Retrieve full message history for a session.
 GET /history?session_id=user123
 ```
 
+**Response:**
 ```json
-{ "messages": [...], "count": 10 }
+{ "messages": [{"role": "user", "content": "..."}, ...], "count": 10 }
 ```
 
 ---
 
-## 🗄️ Database Schema
+## Database Schema
 
 Auto-created on first run:
 
@@ -136,31 +138,34 @@ CREATE TABLE messages (
 );
 ```
 
+Roles are stored as `user` / `model` internally and mapped to `user` / `assistant` when sent to the NVIDIA API.
+
 ---
 
-## 🛠️ Troubleshooting
+## Troubleshooting
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `Model not initialized` | Mixed old/new SDK usage | Use only `genai.Client()` — remove `genai.configure()` and `genai.GenerativeModel()` |
-| `404 Model Not Found` | Wrong model name | Use `MODEL = "gemini-2.0-flash"` |
-| `429 Rate Limit` | Free-tier quota exhausted | Generate a new API key or wait 24h for reset |
+| `401 Unauthorized` | Invalid or missing API key | Set `NVIDIA_API_KEY` env var to a valid key from [build.nvidia.com](https://build.nvidia.com) |
+| `429 Rate Limited` | Free-tier quota exhausted | Wait and retry — free tier resets periodically |
+| `Failed to fetch` | Flask server not running | Run `python app.py` and open `http://127.0.0.1:5000` — do not open `index.html` directly |
+| `500 API error` | Bad payload or model unavailable | Check model name and NVIDIA service status |
 
 ---
 
-## 📝 Notes
+## Notes
 
 - Each unique `session_id` maintains its own isolated conversation history.
-- The SQLite database persists between server restarts as long as `chat_memory.db` is kept.
+- `chat_memory.db` persists between server restarts — delete it to start fresh.
 - For production, replace the Flask dev server with a WSGI server like **Gunicorn**.
-- The app includes automatic retry logic on rate limit errors (3 attempts, 30s intervals).
+- The frontend generates a random `session_id` per browser tab, so multiple tabs run independent conversations.
 
 ---
 
-## 📄 License
+## License
 
 MIT
 
 ---
 
-*Built with ❤️ using Flask + Google Gemini*
+*Built with Flask + Meta Llama 4 via NVIDIA NIM*
